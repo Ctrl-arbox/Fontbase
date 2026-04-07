@@ -1,0 +1,47 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+fontbase
+fontl
+serve
+serve.exe
+
+# Output of 'go build'
+/bin/
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# Go workspace file
+go.work
+
+# Go test coverage
+*.out
+
+# Environment variables
+.env
+
+# Docker
+.dockerignore
+
+# IDEs
+.idea/
+.vscode/
+
+# Project metadata and logs
+*.log
+tmp/
+artifacts/
+.system_generated/
+.tempmediaStorage/
+rebranding_plan.md
+task.md
+implementation_plan.md
+walkthrough.md
+
+# Large data/storage (optional)
+# fonts/
+/data/

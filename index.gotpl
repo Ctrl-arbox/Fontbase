@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Fontbase — your personal font library. Browse, preview and manage your font collection.">
+    <title>Fontbase</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app-wrapper">
+
+    <!-- HEADER -->
+    <header class="page-header">
+        <div class="header-left">
+            <h1 id="appTitle">Fontbase</h1>
+            <div class="search-container">
+                <input type="text" id="searchInput" placeholder="Search fonts…" class="search-input" autocomplete="off">
+                <div id="searchSuggestions" class="search-suggestions"></div>
+            </div>
+        </div>
+        <div class="header-right">
+            <button id="favToggleBtn" class="btn btn-ghost" title="Show favourites">⭐ Favourites</button>
+            <button id="systemsBtn" class="btn btn-ghost" title="Font Systems">🗂 Font Systems</button>
+            <button id="previewBtn" class="btn btn-ghost" title="Preview settings">⚙ Preview</button>
+            <button id="uploadBtn" class="btn btn-primary" title="Upload font">＋ Upload Font</button>
+            <form method="POST" action="/logout" style="display:inline">
+                <button type="submit" class="btn btn-danger" title="Sign out">⏻</button>
+            </form>
+        </div>
+    </header>
+
+    <!-- FILTER BAR -->
+    <div class="filter-bar">
+        <span class="filter-label">Filter:</span>
+        <button class="filter-pill active" data-tag="all">All</button>
+        <button class="filter-pill" data-tag="sans-serif">Sans-Serif</button>
+        <button class="filter-pill" data-tag="serif">Serif</button>
+        <button class="filter-pill" data-tag="display">Display</button>
+        <button class="filter-pill" data-tag="monospace">Monospace</button>
+        <button class="filter-pill" data-tag="handwriting">Handwriting</button>
+        <button class="filter-pill" data-tag="script">Script</button>
+        <button class="filter-pill" data-tag="decorative">Decorative</button>
+        <button class="filter-pill" data-tag="commercial">Commercial Use</button>
+    </div>
+
+    <!-- FONT GRID -->
+    <div class="font-grid" id="fontGrid">
+        {{range .}}
+        <div class="font-item"
+             data-font-name="{{.Name}}"
+             data-font-filename="{{.Filename}}"
+             data-font-source="{{.Metadata.Source}}"
+             data-font-commercial="{{.Metadata.CommercialUse}}"
+             data-font-projects="{{range .Metadata.Projects}}{{.}},{{end}}"
+             data-font-tags="{{range .Metadata.Tags}}{{.}},{{end}}"
+             onclick="handleCardClick(event, this)">
+            <style>{{safeCSS .CSS}}</style>
+            <div class="font-header">
+                <div class="font-title">
+                    <span class="font-name">{{.Name}}</span>
+                    <span class="font-filename">{{.Filename}}</span>
+                </div>
+                <div class="font-card-actions">
+                    <button class="fav-btn" data-font="{{.Filename}}" title="Favourite" onclick="event.stopPropagation(); toggleFavourite(this)">☆</button>
+                    <button class="edit-btn" onclick="event.stopPropagation(); openEditModal('{{.Filename}}', '{{.Name}}', '{{.Metadata.Source}}', {{.Metadata.CommercialUse}}, '{{range .Metadata.Projects}}{{.}},{{end}}', '{{range .Metadata.Tags}}{{.}},{{end}}')">Edit</button>
+                </div>
+            </div>
+            <div class="metadata">
+                <span class="metadata-item">
+                    {{if and .Metadata.Source (or (hasPrefix .Metadata.Source "http://") (hasPrefix .Metadata.Source "https://"))}}
+                        <a href="{{.Metadata.Source}}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">{{extractDomain .Metadata.Source}}</a>
+                    {{else}}
+                        {{.Metadata.Source}}
+                    {{end}}
+                </span>
+                <span class="pill {{if .Metadata.CommercialUse}}commercial-use-pill{{else}}personal-use-pill{{end}}">{{if .Metadata.CommercialUse}}Commercial use{{else}}Personal use only{{end}}</span>
+                {{if .Metadata.Projects}}
+                <span class="pill-group projects">
+                    {{range .Metadata.Projects}}<span class="pill project-pill">{{.}}</span>{{end}}
+                </span>
+                {{end}}
+                {{if .Metadata.Tags}}
+                <span class="pill-group tags">
+                    {{range .Metadata.Tags}}<span class="pill tag-pill">{{.}}</span>{{end}}
+                </span>
+                {{end}}
+            </div>
+            <div class="preview" style="font-family: '{{.Name}}';">The quick brown fox</div>
+        </div>
+        {{end}}
+
+        <!-- Empty state -->
+        <div class="empty-state" id="emptyState">
+            <div class="empty-state-icon">🔍</div>
+            <h3>No fonts found</h3>
+            <p>Try a different search or filter, or upload a new font.</p>
+        </div>
+    </div>
+
+</div><!-- /app-wrapper -->
+
+<!-- ===== UPLOAD DIALOG ===== -->
+<dialog id="uploadDialog">
+    <div class="dialog-header">
+        <h2>Upload Font</h2>
+        <button type="button" class="close-btn" data-dialog="uploadDialog">&times;</button>
+    </div>
+    <div class="upload-form">
+        <form id="uploadForm" enctype="multipart/form-data" method="post" action="/upload">
+            <div class="form-group">
+                <label for="fontFile" class="form-label">Font File</label>
+                <input type="file" id="fontFile" name="fontFile" accept=".ttf,.otf,.woff,.woff2,.eot" required class="form-input">
+            </div>
+            <div class="form-group">
+                <label for="fontName" class="form-label">Font Name</label>
+                <input type="text" id="fontName" name="fontName" placeholder="Leave empty to use filename" class="form-input">
+            </div>
+            <div class="form-group">
+                <label for="source" class="form-label">Source URL</label>
+                <input type="text" id="source" name="source" placeholder="e.g. https://fonts.google.com" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Commercial Use</label>
+                <div class="radio-group">
+                    <label class="radio-label"><input type="radio" id="commercialUseAllowed" name="commercialUse" value="true" class="form-radio"> Allowed</label>
+                    <label class="radio-label"><input type="radio" id="commercialUseNotAllowed" name="commercialUse" value="false" class="form-radio"> Not allowed</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="projects" class="form-label">Projects <span style="color:var(--text-dim);font-weight:400">(comma-separated)</span></label>
+                <input type="text" id="projects" name="projects" placeholder="e.g. website, branding" class="form-input">
+            </div>
+            <div class="form-group">
+                <label for="tags" class="form-label">Tags <span style="color:var(--text-dim);font-weight:400">(comma-separated)</span></label>
+                <input type="text" id="tags" name="tags" placeholder="e.g. serif, display, modern" class="form-input">
+            </div>
+            <button type="submit" class="upload-button">Upload Font</button>
+        </form>
+        <div id="uploadStatus" class="upload-status"></div>
+    </div>
+</dialog>
+
+<!-- ===== PREVIEW DIALOG ===== -->
+<dialog id="previewDialog">
+    <div class="dialog-header">
+        <h2>Preview Settings</h2>
+        <button type="button" class="close-btn" data-dialog="previewDialog">&times;</button>
+    </div>
+    <div class="preview-form">
+        <div class="form-group">
+            <label for="previewText" class="form-label">Preview Text</label>
+            <input type="text" id="previewText" placeholder="The quick brown fox jumps over the lazy dog" class="form-input">
+        </div>
+        <div class="form-group">
+            <label for="fontSize" class="form-label">Font Size: <span id="fontSizeValue">40px</span></label>
+            <input type="range" id="fontSize" min="6" max="200" value="40" class="form-range">
+        </div>
+    </div>
+</dialog>
+
+<!-- ===== EDIT DIALOG ===== -->
+<dialog id="editDialog">
+    <div class="dialog-header">
+        <h2>Edit Font</h2>
+        <button type="button" class="close-btn" data-dialog="editDialog">&times;</button>
+    </div>
+    <div class="edit-form">
+        <form id="editForm" method="post" action="/edit">
+            <input type="hidden" id="editFilename" name="filename">
+            <div class="form-group">
+                <label for="editFontName" class="form-label">Font Name</label>
+                <input type="text" id="editFontName" name="fontName" required class="form-input">
+            </div>
+            <div class="form-group">
+                <label for="editSource" class="form-label">Source URL</label>
+                <input type="text" id="editSource" name="source" placeholder="e.g. https://fonts.google.com" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Commercial Use</label>
+                <div class="radio-group">
+                    <label class="radio-label"><input type="radio" id="editCommercialUseAllowed" name="commercialUse" value="true" class="form-radio"> Allowed</label>
+                    <label class="radio-label"><input type="radio" id="editCommercialUseNotAllowed" name="commercialUse" value="false" class="form-radio"> Not allowed</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="editProjects" class="form-label">Projects <span style="color:var(--text-dim);font-weight:400">(comma-separated)</span></label>
+                <input type="text" id="editProjects" name="projects" class="form-input">
+            </div>
+            <div class="form-group">
+                <label for="editTags" class="form-label">Tags <span style="color:var(--text-dim);font-weight:400">(comma-separated)</span></label>
+                <input type="text" id="editTags" name="tags" class="form-input">
+            </div>
+            <button type="submit" class="upload-button">Save Changes</button>
+        </form>
+        <div id="editStatus" class="upload-status"></div>
+    </div>
+</dialog>
+
+<!-- ===== FONT DETAIL DRAWER ===== -->
+<div id="drawerOverlay" onclick="closeDrawer()"></div>
+<div id="fontDrawer">
+    <div class="drawer-header">
+        <div class="drawer-title">
+            <h2 id="drawerFontName">Font Name</h2>
+            <div class="drawer-filename" id="drawerFilename">filename.ttf</div>
+        </div>
+        <button class="close-btn" onclick="closeDrawer()" style="font-size:1.5rem;width:36px;height:36px;">&times;</button>
+    </div>
+    <div class="drawer-body">
+        <!-- Meta -->
+        <div class="drawer-section">
+            <div class="drawer-section-title">Details</div>
+            <div class="drawer-meta" id="drawerMeta"></div>
+        </div>
+        <!-- Glyph preview -->
+        <div class="drawer-section">
+            <div class="drawer-section-title">Characters</div>
+            <div class="glyph-grid" id="drawerGlyphs"></div>
+        </div>
+        <!-- Similar fonts -->
+        <div class="drawer-section" id="drawerSimilarSection">
+            <div class="drawer-section-title">Similar Fonts</div>
+            <div class="similar-grid" id="drawerSimilar"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== FONT SYSTEMS PANEL ===== -->
+<div id="systemsOverlay" onclick="closeSystems()"></div>
+<div id="systemsPanel">
+    <div class="systems-header">
+        <div>
+            <h2>Font Systems</h2>
+            <p class="systems-subtitle">Design typography scales for your projects</p>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+            <button class="btn btn-primary" onclick="openNewSystemModal()">＋ New System</button>
+            <button class="close-btn" onclick="closeSystems()" style="font-size:1.5rem;width:36px;height:36px;">&times;</button>
+        </div>
+    </div>
+
+    <!-- Systems list -->
+    <div class="systems-body">
+        <div id="systemsList"></div>
+        <div id="systemsEmpty" class="systems-empty" style="display:none">
+            <div style="font-size:3rem;margin-bottom:16px">🗂</div>
+            <h3>No font systems yet</h3>
+            <p>Create a font system to define a consistent typography scale for a project.</p>
+            <button class="btn btn-primary" style="margin-top:16px" onclick="openNewSystemModal()">＋ Create First System</button>
+        </div>
+    </div>
+</div>
+
+<!-- New System Modal -->
+<dialog id="newSystemDialog">
+    <div class="dialog-header">
+        <h2 id="newSystemTitle">New Font System</h2>
+        <button type="button" class="close-btn" data-dialog="newSystemDialog">&times;</button>
+    </div>
+    <div style="padding:20px 24px 24px">
+        <input type="hidden" id="editingSystemId">
+        <div class="form-group">
+            <label class="form-label">System Name</label>
+            <input type="text" id="newSystemName" class="form-input" placeholder="e.g. Brand 2025, Portfolio Site">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Project</label>
+            <input type="text" id="newSystemProject" class="form-input" placeholder="e.g. client-website, mobile-app">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Base Font Size <span style="color:var(--text-dim);font-weight:400">(px)</span></label>
+            <input type="number" id="newSystemBase" class="form-input" placeholder="16" value="16" min="8" max="32">
+        </div>
+        <button class="upload-button" ontarget="this" onclick="saveNewSystem()">Create System</button>
+    </div>
+</dialog>
+
+<!-- System Editor Modal -->
+<dialog id="systemEditorDialog" style="min-width:min(800px,95vw);max-height:90vh;overflow-y:auto">
+    <div class="dialog-header" style="position:sticky;top:0;background:var(--surface-solid);z-index:10">
+        <div>
+            <h2 id="editorSystemName">System Name</h2>
+            <div style="font-size:0.8rem;color:var(--text-dim);margin-top:2px" id="editorSystemProject"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-ghost" style="font-size:0.8rem" onclick="exportSystemCSS()">⬇ Export CSS</button>
+            <button class="close-btn" data-dialog="systemEditorDialog">&times;</button>
+        </div>
+    </div>
+    <div style="padding:0 24px 24px">
+        <!-- Type Scale Preview -->
+        <div style="margin:20px 0 24px;padding:20px;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:var(--radius)">
+            <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:16px">Live Preview</div>
+            <div id="systemPreview"></div>
+        </div>
+        <!-- Roles -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim)">Type Roles</div>
+            <button class="btn btn-ghost" style="font-size:0.8rem" onclick="addRoleToSystem()">＋ Add Role</button>
+        </div>
+        <div id="systemRoles"></div>
+    </div>
+</dialog>
+
+<script src="/static/script.js"></script>
+</body>
+</html>
